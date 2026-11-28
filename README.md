@@ -5,6 +5,10 @@ into a **project you can open in the Unreal editor**: cooked assets extracted to
 `.uasset`/`.uexp`, an inventory you can plan a rebuild against, a generated `.uproject`
 skeleton, and decompiled blueprint bytecode you read while you rebuild.
 
+**Never done this before?** Read [intruc-for-dummies.md](intruc-for-dummies.md) instead of this
+file. It is the same procedure written for someone who has never opened Unreal, five commands
+long, with the failure table at the bottom.
+
 No game content lives in this repository. Everything extracted stays on your disk and out of
 git, by policy and by `.gitignore` - see [docs/08-scope.md](docs/08-scope.md).
 
@@ -74,6 +78,7 @@ All Python tools are stdlib-only, read-only unless told to write, and never touc
 
 | Doc | Contents |
 |---|---|
+| [intruc-for-dummies.md](intruc-for-dummies.md) | Plain-language walkthrough: the five commands, what the output means, what goes wrong |
 | [00-pipeline.md](docs/00-pipeline.md) | The whole flow, the two packaging worlds, the decision tree |
 | [01-identify.md](docs/01-identify.md) | Engine version, encryption, IoStore vs legacy, VR detection |
 | [02-extract.md](docs/02-extract.md) | repak, retoc, UnrealPak, FModel, AES keys, pakchunks, shaders |
