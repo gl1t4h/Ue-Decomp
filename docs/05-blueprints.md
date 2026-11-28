@@ -38,6 +38,17 @@ KismetKompiler decompile -i BP_Door.uasset -o BP_Door.kms \
 Output is C-like pseudocode with real property names, real function calls, and control flow
 recovered from jumps. It is readable, not compilable back into the same graph.
 
+Verified against a UE 5.1 IoStore title (KismetKompiler 0.4.0-alpha, retoc `to-legacy` output):
+
+| Behaviour | Consequence |
+|---|---|
+| No `--usmap` on an unversioned UE5 game | The run still exits 0, logs `Verification succeeded`, and writes a `.kms` - but it contains imports only: class stubs, component names, referenced library calls. No event graphs. A clean exit is not evidence of recovered logic. |
+| `--global` passed with legacy `.uasset` input | `UAssetAPI.IO.ZenAsset` throws `InvalidOperationException: Operation is not valid due to the current state of the object`. Drop the flag; it is only for feeding Zen packages straight out of a `.utoc`. |
+| `sdk` subcommand | Unimplemented in 0.4.0-alpha, exits with `System.NotImplementedException`. |
+| Output encoding | `.kms` is UTF-16LE with BOM. Editors open it fine; `grep`/`head` on it do not. |
+
+So: mappings first, decompile second. Without a `.usmap` you get a class map, not code.
+
 ### .usmap
 
 A mappings file records the property names and types for a versioned game. Without it, cooked
