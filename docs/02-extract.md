@@ -1,0 +1,137 @@
+# 02 - Extract the containers
+
+Two commands in the happy path. Everything else here is the exception handling you will need
+on a real title.
+
+```bash
+python tools/ueextract.py plan "D:/Games/SomeGame" --out D:/Work/SomeGame
+python tools/ueextract.py run  "D:/Games/SomeGame" --out D:/Work/SomeGame
+```
+
+`plan` prints the exact command lines and writes nothing. `run` executes them in order and
+reports per-file results. Both accept `--aes-key`, `--filter`, `--no-shaders`, `--bin`.
+
+---
+
+## Legacy: `.pak` with repak
+
+```bash
+# what is in it, and can we read it
+repak info  "Content/Paks/SomeGame-WindowsNoEditor.pak"
+repak list  "Content/Paks/SomeGame-WindowsNoEditor.pak" | head -40
+
+# extract one
+repak unpack "Content/Paks/SomeGame-WindowsNoEditor.pak" --output "./legacy"
+
+# encrypted
+repak --aes-key 0x0123...cdef unpack "game.pak" --output "./legacy"
+
+# everything at once (reads better in PowerShell than in bash)
+#   pwsh> repak unpack (gci *.pak) --output "F:/Work/Game/legacy"
+```
+
+`repak` writes the mount point stripped, so `../../../SomeGame/Content/Foo/Bar.uasset` lands
+as `SomeGame/Content/Foo/Bar.uasset` under `--output`. `repak list --strip-prefix <p>` changes
+what that prefix strip looks like.
+
+Notes that matter:
+
+- **Chunked paks**: `pakchunk0`, `pakchunk1`, `_P` patch chunks. Later chunks override earlier
+  ones. If you extract them all into one folder, a patch's newer asset silently replaces the
+  base one - which is what the game does, so that is usually correct. If you are diffing,
+  extract per-pak instead.
+- **Path traversal guard**: `repak` refuses paks that try to write outside the output dir.
+  That is a feature; corrupted or malicious paks show up as refused entries.
+- `UnrealPak.exe <pak> -extract <dir>` works as a fallback if you have an engine install, but
+  it is far slower and needs the exact engine version.
+
+---
+
+## IoStore: `.utoc` + `.ucas` with retoc
+
+```bash
+# container facts
+retoc info "Content/Paks/global.utoc"
+
+# directory index (what asset paths live in this container)
+retoc list "Content/Paks/global.utoc" | head -40
+
+# convert everything in the Paks folder to legacy uasset/uexp
+retoc --aes-key 0x0123...cdef to-legacy --version UE5_3 \
+      --input  "D:/Games/SomeGame/Content/Paks" \
+      --output "D:/Work/SomeGame/legacy"
+
+# narrow it: assets only, no shader conversion, one subtree
+retoc to-legacy --no-shaders --version UE5_3 \
+      --filter "/Game/Characters" \
+      --input  "D:/Games/SomeGame/Content/Paks" \
+      --output "D:/Work/SomeGame/legacy"
+```
+
+`--version` is required and must match the real engine version (tilde-free form:
+`UE4_27`, `UE5_0` ... `UE5_6`). Wrong version does not fail loudly - it produces assets that
+parse with garbage property names. `ueinfo.py` prints the right token.
+
+`--filter` semantics: a path prefix inside the container, `/Game/...` for project content,
+`/Engine/...` for engine content, `/Game/Plugins/...` for plugin content in a plugin build.
+Always filter first on a big game: a full `to-legacy` of a 40 GB title is tens of hours and
+hundreds of gigabytes of output.
+
+`to-zen` is the inverse and is only needed if you are shipping a mod back into the game, not
+for project reconstruction.
+
+### What comes out
+
+| File | Meaning |
+|---|---|
+| `.uasset` | package header + exports table |
+| `.uexp` | export payloads (properties, bytecode) - **must stay next to the `.uasset`** |
+| `.ubulk` | bulk data (mesh vertex/index buffers, texture mips) |
+| `.uptnl` | optional bulk (streaming, derived data) |
+| `.umap` | a level package (same pair rule as `.uasset`) |
+
+If you see `.uexp` without `.uasset`, or a `.uasset` that fails to parse, your engine version
+is wrong. Go back to stage 1.
+
+---
+
+## Shaders
+
+Shader archives are the bulk of a modern game's size and are of no use for project
+reconstruction - they are compiled GPU code for the shipped engine build. Use `--no-shaders`
+on `retoc`, and ignore `ShaderArchive-*` / `.ushaderbytecode` in the pak. This alone cuts the
+extraction from hundreds of GB to tens.
+
+---
+
+## Output layout that does not punish you later
+
+```
+D:/Work/SomeGame/
+  legacy/            # .uasset/.uexp tree, preserved /Game/ paths
+  loose/             # configs, ini, locres, videos lifted from .pak
+  json/              # FModel/CAS JSON exports (stage 3)
+  rebuild/           # editor project (stage 4)
+```
+
+Keep `legacy/` pristine. Treat it as the read-only source of truth; do every destructive or
+experimental step in a copy. You will re-extract a subsystem at least once, and having the
+original tree intact makes that a copy job instead of a full re-run.
+
+---
+
+## Sanity checks before you call extraction done
+
+```bash
+# count and size by extension
+python tools/uemanifest.py scan D:/Work/SomeGame/legacy --csv inventory.csv
+
+# spot-check a package parses
+UAssetGUI.exe tojson legacy/SomeGame/Content/Props/SM_Crate.uasset /tmp/crate.json 5.3
+```
+
+- Asset count in the thousands for a real game; a few hundred means your filter ate the tree.
+- No zero-byte `.uasset`.
+- `.uasset`/`.uexp` pairs match 1:1 (bulk-bearing assets may also have `.ubulk`).
+- A known-good asset (a default material, a small texture) opens in UAssetGUI without
+  warnings. If it does not, the version token is wrong.

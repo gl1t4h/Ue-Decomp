@@ -1,0 +1,148 @@
+# 05 - Blueprints: from bytecode to something you can read
+
+Cooked blueprints are not graphs. They are serialized Kismet bytecode attached to a generated
+class, plus the class's property defaults. What survives:
+
+- the class hierarchy and its properties (names, types, defaults)
+- every function's bytecode, including the compiled event graph and any function graphs
+- function signatures and flags
+- references to other assets by path
+
+What is gone: node positions, comments, macros as graphs (they are inlined at compile time),
+and any purely-editor construct.
+
+---
+
+## Tools
+
+| Tool | What it does | Input |
+|---|---|---|
+| KismetKompiler | bytecode -> `.kms` C-like pseudocode, and the reverse | `.uasset`, optional `.usmap`, optional `global.utoc` |
+| kismet-analyzer | bytecode analysis, patching, CFG dumping | `.uasset` |
+| BlueprintToCpp | bulk export of blueprints to C++-ish text, built into FModel | `.uasset` / archive |
+| UAssetGUI (kismet view) | instruction-level graph view | `.uasset` |
+| UE4SS + jmap | runtime reflection: class names, properties, function signatures | live game |
+
+### KismetKompiler
+
+```bash
+# unversioned UE5 game: mappings are mandatory or everything is "None"
+KismetKompiler decompile -i BP_PlayerCharacter.uasset -o BP_PlayerCharacter.kms \
+    --usmap Mappings.usmap --version 5.3
+
+# IoStore game with no loose uassets: point at the global container
+KismetKompiler decompile -i BP_Door.uasset -o BP_Door.kms \
+    --global "D:/Games/SomeGame/Content/Paks/global.utoc" --version 5.3
+```
+
+Output is C-like pseudocode with real property names, real function calls, and control flow
+recovered from jumps. It is readable, not compilable back into the same graph.
+
+### .usmap
+
+A mappings file records the property names and types for a versioned game. Without it, cooked
+UE5 packages have no name table and every property reads as an index. Get one from:
+
+- the game's own files (some ship them for mod support)
+- the community mapping repo for that title
+- a UE4SS runtime dump (`jmap`)
+
+`repak list` for the name, `retoc list` for IoStore. A wrong-version usmap parses without
+error and gives wrong types - check a known class first.
+
+---
+
+## Reading a `.kms` file
+
+Kismet bytecode is a stack machine. What it looks like after decompilation:
+
+```c
+// --- Event BeginPlay (0x0000) ---
+void BeginPlay()
+{
+    Health = MaxHealth;
+    SetActorTickEnabled(true);
+    if (bAutoOpen)
+    {
+        Open();
+    }
+}
+```
+
+What to expect in a real file:
+
+- `EX_*` constructs surfaced as `if`/`while`/`switch`, with occasional `goto` where the
+  decompiler could not recover structure. A `goto` in Kismet output is noise, not a clue.
+- Function calls appear as `Class::Function(args)`; names are the real UFunction names, which
+  is why a jmap dump is worth the ten minutes.
+- Latent nodes (`Delay`, `Timeline`, `Async`) become state-machine-ish blocks with generated
+  state names. Read them as "this function resumes here."
+- Array/delegate handling shows up as explicit calls (`Array_Add`, `BindEvent`). This is
+  faithful to what the compiler emitted.
+
+Do not try to make the pseudocode compile. Read it, note the behaviours, rewrite in C++.
+
+---
+
+## Rebuilding logic as C++
+
+For anything you intend to keep, C++ beats hand-rebuilt graphs: it diffs, it compiles, it does
+not fight you on merge conflicts, and a header dump gives you the exact property layout.
+
+Shape of the job:
+
+1. Dump the class layout. From a `jmap`/header dump, or by reading the `.uasset`'s property
+   list in UAssetGUI. You are after: class name, parent class, UPROPERTY names/types/defaults,
+   UFUNCTION signatures.
+2. Write the header to match, exactly:
+
+```cpp
+UCLASS()
+class SOMEGAME_API APlayerCharacter : public ACharacter
+{
+    GENERATED_BODY()
+
+public:
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Player")
+    float MaxHealth = 100.0f;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player")
+    float Health = 100.0f;
+
+    UFUNCTION(BlueprintCallable, Category = "Player")
+    void ApplyDamage(float Amount);
+
+protected:
+    virtual void BeginPlay() override;
+};
+```
+
+3. Port function bodies from the `.kms`, function by function, starting with the ones the
+   game cannot run without: BeginPlay, Tick (if present), input handlers, and whatever the
+   first interactive object in the first level calls.
+4. Set defaults to the values recorded in the class defaults, not to your best guess. The
+   shipped defaults are in the package; they are the spec.
+
+Do not port everything. Port the critical path: player controller, game mode, the interaction
+base classes, save game. Everything cosmetic can stay missing while you verify the loop.
+
+---
+
+## Where the mechanised routes stop
+
+- No tool reconstructs a node graph from bytecode into a `.uasset` the editor will open as a
+  Blueprint with a designer tree. That is not a missing feature; the graph is not in the file.
+- Macros and collapsed graphs are inlined at compile time and cannot be recovered as separate
+  graphs. You get the expanded logic.
+- `Construction Script` bytecode survives as a function, but with no editor context for it.
+- Timelines survive as data plus bytecode driving them; the curve assets are separate assets
+  and do export (`CurveFloat`/`CurveVector` come back via FModel JSON).
+
+---
+
+## Practical order
+
+1. `uemanifest.py scan` - how many blueprints are there?
+2. Decompile the 20 most-referenced ones (FModel can rank by reference count).
+3. Write C++ base classes for those.
+4. Only then touch the long tail, and only the parts the game actually exercises.

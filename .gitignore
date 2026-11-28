@@ -1,0 +1,77 @@
+# ---------------------------------------------------------------------------
+# No game content in this repository. Ever.
+# Extracted assets are derivative game content: keep them on your own disk.
+# ---------------------------------------------------------------------------
+
+# Cooked / legacy Unreal packages
+*.uasset
+*.uexp
+*.ubulk
+*.umap
+*.upk
+*.u
+*.umodel
+*.sig
+
+# Containers
+*.pak
+*.utoc
+*.ucas
+*.usig
+*.pak.*
+chunkmanifest*
+
+# Extracted media
+*.bk2
+*.wem
+*.bnk
+*.bank
+*.locres
+*.locmeta
+*.ufont
+
+# Working trees produced by the tools
+/legacy/
+/extracted/
+/spin/
+/work/
+/out/
+/output/
+**/Content/Paks/
+**/Content/*/
+
+# Tool binaries fetched by scripts/setup_tools.ps1
+tools/bin/*
+!tools/bin/.gitkeep
+
+# Generated editor project (scaffold with tools/ueproject.py instead)
+/Project/
+*.uproject
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Build/
+.vs/
+.vscode/
+.idea/
+*.sln
+*.suo
+*.VC.db
+
+# Local secrets (AES keys, mappings)
+aes*.txt
+*.aeskey
+secrets/
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS noise
+Thumbs.db
+desktop.ini
+.DS_Store
