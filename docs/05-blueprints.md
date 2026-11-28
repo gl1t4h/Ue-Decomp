@@ -46,6 +46,9 @@ Verified against a UE 5.1 IoStore title (KismetKompiler 0.4.0-alpha, retoc `to-l
 | `--global` passed with legacy `.uasset` input | `UAssetAPI.IO.ZenAsset` throws `InvalidOperationException: Operation is not valid due to the current state of the object`. Drop the flag; it is only for feeding Zen packages straight out of a `.utoc`. |
 | `sdk` subcommand | Unimplemented in 0.4.0-alpha, exits with `System.NotImplementedException`. |
 | Output encoding | `.kms` is UTF-16LE with BOM. Editors open it fine; `grep`/`head` on it do not. |
+| `kismet-analyzer gen-cfg` on the same files | Writes `No ClassExport` into `<asset>.txt` and an empty 148-byte `.dot` graph. Its `to-json` still exits 0, but every export is typed `RawExport` instead of `UClassExport`/`UFunctionExport` - the analyzer's `asset.GetClassExport()` therefore returns null. Same mappings dependency as KismetKompiler, so this path is not a mappings-free fallback on UE5. |
+| `kismet-analyzer gen-cfg-tree` | Also requires Graphviz `dot` on `PATH`; without it the run dies in `WriteDotViewer` with `Win32Exception (2)`. |
+| `kismet-analyzer` fed a raw Zen package | `FormatException: File signature mismatch` - it wants legacy `.uasset` (the retoc output), not the container chunk. |
 
 So: mappings first, decompile second. Without a `.usmap` you get a class map, not code.
 
