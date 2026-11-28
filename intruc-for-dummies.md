@@ -264,6 +264,30 @@ an Unreal project you can open
 
 ---
 
+## Do not keep two copies
+
+Unpacking is the part that fills your disk. One game can turn into: the game itself, the
+unpacked version, and a second unpacked version because you tried the other tool. That is how
+a 1.6 GB game leaves 8 GB of junk behind.
+
+- **Unpack once.** Pick `retoc` or `repak`, not both. Same game, one folder.
+- **Do not unpack "just in case" either.** When you have the assets you wanted, delete the
+  big folders.
+- **Keep the small notes.** Digests, inventories, JSON dumps and logs are kilobytes. Keep those,
+  delete the trees.
+- **Nothing is lost.** The game files are still on your disk, so unpacking again rebuilds the
+  same thing. That is why deleting is safe.
+
+```bash
+# see what is big
+cd /path/to/your/work/folder && du -sh * | sort -h | tail -10
+
+# delete the unpacked trees, keep everything small
+rm -rf A2-work/dir-5_1 A2-work/unpacked
+```
+
+---
+
 ## Things that will go wrong, and what to do
 
 | What you see | What it means | Fix |

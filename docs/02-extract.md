@@ -127,6 +127,35 @@ original tree intact makes that a copy job instead of a full re-run.
 
 ---
 
+## Disk space
+
+Extraction is the greedy stage. Plan for it, or it eats the machine.
+
+- **Budget roughly 3x the game's size** for a full run: the original install, the converted
+  legacy tree, and whatever the editor imports. A 1.6 GB game with a 4.3 GB content tree is
+  normal, not a bug — packaged assets are compressed and split across container chunks.
+- **One copy, one location.** `retoc to-legacy` and `repak unpack` both produce a full tree.
+  Running both, or running the same command twice into different folders, doubles it for no
+  reason. Pick the format you need and delete the other.
+- **Delete intermediates as you go.** Shader libraries, `.ubulk` payloads and whole subtrees
+  you will not reconstruct are dead weight; a filtered re-extract is cheaper than carrying them.
+- **Keep the small stuff, drop the bulk.** Digests, inventories, JSON dumps and per-asset logs
+  are kilobytes. If you need to stop and come back later, keep those and delete the trees —
+  the game files on disk are the source of truth, and a rerun rebuilds the trees byte-identical.
+
+```bash
+# what is actually big
+cd /path/to/Work && du -sh * | sort -h | tail -10
+
+# drop a converted tree once the assets you wanted are in the project
+rm -rf Work/SomeGame/legacy Work/SomeGame/ue5
+```
+
+If a disk fills mid-extraction you get truncated `.uasset` files and confusing parse errors
+later, not a clean failure. Check free space before you start, not after.
+
+---
+
 ## Sanity checks before you call extraction done
 
 ```bash
