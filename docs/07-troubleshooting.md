@@ -8,8 +8,9 @@ Symptom -> cause -> fix. Sorted by the stage you are actually stuck in.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `ueinfo.py` finds no build string | Exe is packed/obfuscated, or it is a launcher stub | Scan `*/Binaries/Win64/*.exe`, `--all` to widen; fall back to pak version |
-| Pak version 10 but game is 5.4 | Footer version is not the same numbering as the container format | Trust the exe build string; pass `--version UE5_4` to retoc |
+| `ueinfo.py` finds no build string | Exe is packed/obfuscated, or it is a launcher stub | It falls back to a UTF-16 `Unreal Engine x.y` banner, then the IoStore `TocVersion`; confirm with a retoc version sweep |
+| Pak version 11 but the game is not 5.4 | Pak versions mark container features, not engine releases; 4.27 through 5.x all write 11 | Ignore it as a version; use the `TocVersion` line or the build string |
+| `setup_tools.ps1` fails with `Split-Path : ... empty string` | Old script evaluated `$PSScriptRoot` in the param default | Pull the current script; it resolves the path in the body |
 | `repak info` says encrypted, no key | AES-encrypted index | Get the key; `--aes-key 0x...` |
 | `retoc info` fails with a header error | Not an IoStore container, or encrypted | Check for `.utoc` siblings; try the key |
 
@@ -18,6 +19,11 @@ Symptom -> cause -> fix. Sorted by the stage you are actually stuck in.
 ## Extraction
 
 | Symptom | Cause | Fix |
+|---|---|---|
+| `error: unexpected argument '--input' found` | retoc 0.1.x takes `<INPUT> <OUTPUT>` positionally | Drop the flags: `retoc to-legacy --version UE5_1 "<Paks>" "<out>"` |
+| `Extracted 0 (N failed)` on every asset | Wrong `--version`, or a single `.utoc` instead of the Paks directory | Pass the directory; sweep `--version` from 5.0 to 5.7 until one converts |
+| Conversion works but the project opens with broken properties | `--version` was close enough to parse, wrong enough to mistag | Re-run with the engine version the editor actually is; compare a converted `.uasset` against FModel's export |
+| `retoc to-legacy` ends with `does not contain FIoChunkId ... ScriptObjects` | The script-object container was not in the input set | Pass the whole Paks folder, or drop `--no-script-objects` if you added it |
 |---|---|---|
 | `repak: command not found` | Not on PATH, not in `tools/bin` | `scripts/setup_tools.ps1`, or `--bin <dir>` |
 | Unpacked tiny files, assets missing | Split across pakchunks | Unpack every `.pak`, later chunks override |

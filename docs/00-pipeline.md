@@ -49,11 +49,13 @@ Tools: **retoc** (`to-legacy`), ZenTools, FModel (reads them, but its exports ar
 UAssetAPI-compatible).
 
 ```
-retoc --aes-key 0xKEY to-legacy --version UE5_3 --input "<Game>/Content/Paks" --output "./legacy"
+retoc --aes-key 0xKEY to-legacy --version UE5_1 "<Game>/Content/Paks" "./legacy"
 ```
 
-`--filter "/Game/Path/To/Folder"` restricts the conversion; on a 40 GB game, converting
-everything is hours and hundreds of GB, so filter first, widen later.
+Pass the **whole Paks directory**, never a single `.utoc`: package metadata chunks live in the
+sibling `global.utoc`, and a lone container converts nothing. `--filter <name substring>`
+restricts the conversion; on a 40 GB game, converting everything is hours and hundreds of GB,
+so filter first, widen later.
 
 ---
 

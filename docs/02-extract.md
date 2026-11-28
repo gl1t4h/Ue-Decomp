@@ -57,25 +57,32 @@ retoc info "Content/Paks/global.utoc"
 retoc list "Content/Paks/global.utoc" | head -40
 
 # convert everything in the Paks folder to legacy uasset/uexp
-retoc --aes-key 0x0123...cdef to-legacy --version UE5_3 \
-      --input  "D:/Games/SomeGame/Content/Paks" \
-      --output "D:/Work/SomeGame/legacy"
+retoc --aes-key 0x0123...cdef to-legacy --version UE5_1 \
+      "D:/Games/SomeGame/Content/Paks" \
+      "D:/Work/SomeGame/legacy"
 
-# narrow it: assets only, no shader conversion, one subtree
-retoc to-legacy --no-shaders --version UE5_3 \
-      --filter "/Game/Characters" \
-      --input  "D:/Games/SomeGame/Content/Paks" \
-      --output "D:/Work/SomeGame/legacy"
+# narrow it: assets only, no shader conversion, one asset name substring
+retoc to-legacy --no-shaders --version UE5_1 \
+      --filter "Character" \
+      "D:/Games/SomeGame/Content/Paks" \
+      "D:/Work/SomeGame/legacy"
 ```
 
-`--version` is required and must match the real engine version (tilde-free form:
-`UE4_27`, `UE5_0` ... `UE5_6`). Wrong version does not fail loudly - it produces assets that
-parse with garbage property names. `ueinfo.py` prints the right token.
+`INPUT` and `OUTPUT` are **positional** in retoc 0.1.x. `--input`/`--output` are not flags and
+will be rejected by the argument parser.
 
-`--filter` semantics: a path prefix inside the container, `/Game/...` for project content,
-`/Engine/...` for engine content, `/Game/Plugins/...` for plugin content in a plugin build.
-Always filter first on a big game: a full `to-legacy` of a 40 GB title is tens of hours and
-hundreds of gigabytes of output.
+Pass the **Paks directory**, not one `.utoc`. Every package needs chunks that live in
+`global.utoc` (loader metadata, script objects); pointed at a single container, retoc reports
+`0 extracted (N failed)` for every asset.
+
+`--version` is required and must match the real engine version (`UE4_27`, `UE5_0` ... `UE5_7`).
+The wrong one fails the same way - `0 extracted (N failed)` - and prints no error detail, so
+if you see it, walk the version list (5.1, 5.2, 5.3, 5.4...) until one lands. `ueinfo.py`
+prints a starting token from the build string or the container `TocVersion`.
+
+`--filter` matches the asset file name, not a game path: `--filter "Prime"` keeps every asset
+whose path contains `Prime`, while `--filter "/Game/Maps"` matches nothing. Always filter first
+on a big game: a full `to-legacy` of a 40 GB title is tens of hours and hundreds of gigabytes.
 
 `to-zen` is the inverse and is only needed if you are shipping a mod back into the game, not
 for project reconstruction.

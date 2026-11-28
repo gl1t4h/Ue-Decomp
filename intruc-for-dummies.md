@@ -273,6 +273,7 @@ an Unreal project you can open
 | `repak` / `retoc` missing | Step 1 skipped | Run the setup script, then `check` |
 | `encrypted - AES key required` | Key needed | Get the key, pass `--aes-key` |
 | IoStore game, extraction does nothing | `retoc` not found | Run Step 1, then `plan` to read the commands |
+| `Extracted 0 (2836 failed)` | Wrong engine version for the converter | Rerun with `--ue 5.1`, then 5.2, 5.3... until assets appear |
 | `.uproject` will not open | Wrong engine version installed | Install the exact version from Step 2 |
 | Module rebuild fails | No C++ toolchain | Install Visual Studio with "Game development with C++" |
 | Everything imports but looks black | Textures imported as normal maps or vice versa | Fix texture settings, not the mesh |

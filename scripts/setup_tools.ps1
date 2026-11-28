@@ -18,11 +18,19 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Dest = (Join-Path (Split-Path -Parent $PSScriptRoot) 'tools/bin'),
+    [string]$Dest,
     [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Resolved here rather than in the param default: $PSScriptRoot is not reliably bound
+# while default values are evaluated under -File.
+if (-not $Dest) {
+    $scriptRoot = $PSScriptRoot
+    if (-not $scriptRoot) { $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path }
+    $Dest = Join-Path (Split-Path -Parent $scriptRoot) 'tools/bin'
+}
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $repos = @(

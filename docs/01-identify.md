@@ -40,19 +40,40 @@ Fallbacks, in order of reliability:
 
 `repak`/CUE4Parse numbering. Treat as a hint, cross-check with the build string.
 
-| Pak version | Engine |
+**The pak version is not an engine release.** Each number marks a container feature, and the
+same number is written by every engine after it: UE 4.27, 5.0, 5.1 and 5.4 all write version
+11. A game reporting 11 can be anything from 4.27 to 5.7.
+
+| Pak version | Bumped by |
 |---|---|
-| 1 | 4.0 - 4.2 |
-| 2 | 4.3 - 4.15 |
-| 3 | 4.16 - 4.19 |
-| 4 | 4.20 - 4.21 |
-| 5 | 4.22 |
-| 6 | 4.23 |
-| 7 | 4.24 |
-| 8 / 8A / 8B | 4.25 / 4.25 encrypted index / 4.26 |
-| 9 | 4.27 |
-| 10 | 5.0 - 5.3 (directory index, FString paths) |
-| 11 | 5.4+ (perfect-hash index) |
+| 1 | 4.0 - 4.2, initial |
+| 2 | 4.3 - 4.15, no timestamps |
+| 3 | 4.16 - 4.19, compression + encryption |
+| 4 | 4.20 - 4.21, index encryption |
+| 5 | 4.22, relative chunk offsets |
+| 6 | 4.23, delete records |
+| 7 | 4.24, encryption key guid |
+| 8 / 8A / 8B | 4.22 - 4.27, compression method by name |
+| 9 | 4.26 - 5.x, frozen index |
+| 10 | 4.26 - 5.x, path hash index |
+| 11 | 4.27 - 5.x, fnv64 fix (the usual UE5 value) |
+
+### IoStore TocVersion - the better hint
+
+For `.utoc` games, byte 16 of the container header is `TocVersion`, and that moves more
+honestly with the engine:
+
+| TocVersion | Engine window |
+|---|---|
+| 4 | 5.0 |
+| 5 | 5.1 - 5.2 |
+| 6 | 5.3 |
+| 7 | 5.4 - 5.6 |
+| 8 | 5.7+ |
+
+Still a window, not a pin. `retoc to-legacy --version` is the ground truth: the correct
+release converts assets, a wrong one reports `0 extracted`. Try the low end of the window
+first, then walk up.
 
 ---
 

@@ -126,7 +126,8 @@ def build_commands(paks_dir: Path, out_dir: Path, *, aes: str | None,
             cmd += ["--version", ue_token]
         if asset_filter:
             cmd += ["--filter", asset_filter]
-        cmd += ["--input", str(paks_dir), "--output", str(out_dir / "legacy")]
+        # retoc 0.1.x takes <INPUT> <OUTPUT> positionally.
+        cmd += [str(paks_dir), str(out_dir / "legacy")]
         commands.append({"stage": "iostore->legacy", "cmd": cmd})
 
     if paks:
