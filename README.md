@@ -21,6 +21,7 @@ git, by policy and by `.gitignore` - see [docs/08-scope.md](docs/08-scope.md).
 | Engine version, packaging format, XR stack of the target | The original `.uproject` or source |
 | Every cooked asset out of the `.pak` / `.utoc` containers | Editable assets - cooked packages are read-only |
 | Meshes as glTF/PSK, textures as PNG, audio as WAV, data as JSON | Original material graphs, Niagara graphs, anim BPs |
+| Those exports staged into a real project, with an import script | Cooked `.uasset` files opening as editable assets - they never will |
 | Blueprint logic as readable pseudocode (`.kms`) | Blueprints that reopen as node graphs |
 | A compiling UE project skeleton at the right engine version | C++ classes as they were written (only as reflection dumps) |
 | A file/extension/size inventory to scope the rebuild | A one-click "decompile to project" button |
@@ -53,6 +54,9 @@ python tools/uemanifest.py scan D:/Work/SomeGame/legacy --csv inventory.csv
 
 # 5. generate the editor project at the detected engine version
 python tools/ueproject.py new D:/Work/SomeGameProject --name SomeGame --ue 5.3 --vr
+
+# 6. stage exported content into it, then run the generated import script in the editor
+python tools/uecontent.py stage D:/Work/SomeGame/FModelOutput --project D:/Work/SomeGameProject
 ```
 
 Then follow [docs/04-rebuild.md](docs/04-rebuild.md) for the import order and
@@ -68,6 +72,7 @@ Then follow [docs/04-rebuild.md](docs/04-rebuild.md) for the import order and
 | `tools/ueextract.py` | Resolves `Content/Paks`, decides legacy vs IoStore, builds and runs `repak` / `retoc` with the right flags. `plan` never writes, `run` executes. | repak, retoc |
 | `tools/uemanifest.py` | Walks an extracted tree, groups by extension and folder, totals bytes, flags anomalies, emits JSON/CSV. | Python 3.9+, stdlib |
 | `tools/ueproject.py` | Emits a `.uproject` + `Config/` + `Source/` skeleton at a chosen engine version, with VR plugins and modules wired when asked. | Python 3.9+, stdlib |
+| `tools/uecontent.py` | Stages FModel exports (glTF/PNG/WAV) into `<project>/Content/`, writes an import manifest and a generated editor Python script, and refuses cooked `.uasset` files that would only break the project. | Python 3.9+, stdlib |
 | `scripts/setup_tools.ps1` | Downloads the latest `repak` and `retoc` Windows releases into `tools/bin`. | PowerShell 5.1+ |
 
 All Python tools are stdlib-only, read-only unless told to write, and never touch the network.
@@ -88,6 +93,7 @@ All Python tools are stdlib-only, read-only unless told to write, and never touc
 | [06-vr.md](docs/06-vr.md) | VR-specific: XR plugins, input, stereo, tracking, perf |
 | [07-troubleshooting.md](docs/07-troubleshooting.md) | Symptom -> cause -> fix table |
 | [08-scope.md](docs/08-scope.md) | What may and may not be committed; the legal shape of this work |
+| [09-content.md](docs/09-content.md) | Cooked -> project content: why a `.usmap` is mandatory, FModel export settings, staging and the editor import script |
 
 ---
 

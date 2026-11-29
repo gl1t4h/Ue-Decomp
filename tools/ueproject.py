@@ -59,7 +59,11 @@ def target_build_settings(version: tuple[int, int]) -> tuple[str, str | None]:
 
 def uproject(name: str, version: tuple[int, int], vr: bool, steamvr: bool) -> str:
     major, minor = version
-    plugins = [{"Name": "EditorScriptingUtilities", "Enabled": True}]
+    plugins = [
+        {"Name": "EditorScriptingUtilities", "Enabled": True},
+        # needed by the generated Scripts/import_content.py - see tools/uecontent.py
+        {"Name": "PythonScriptPlugin", "Enabled": True},
+    ]
     if major >= 5:
         plugins.append({"Name": "ModelingToolsEditorMode", "Enabled": True})
     if major == 5 and minor >= 1:

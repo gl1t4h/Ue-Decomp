@@ -214,9 +214,22 @@ telling you otherwise is selling something.
 
 This part is manual, and every guide that claims otherwise is lying. Do it in this order:
 
+One thing the repo *does* automate: once FModel has exported the meshes, textures and audio,
+point `tools/uecontent.py` at that folder and it copies everything into the project, keeps the
+folder layout, and writes an import script you run inside the editor. It also refuses cooked
+`.uasset` files on purpose, because those are the thing that ruins projects.
+
+```bash
+python tools/uecontent.py stage D:/Work/SomeGame/FModelOutput --project D:/Work/SomeGameProject
+```
+
+Then in the editor: `Window > Output Log`, set the dropdown to **Python**, and run the
+`Scripts/import_content.py` path it printed. Full detail in `docs/09-content.md`.
+
 1. **Meshes.** Open the unpacked folder in **FModel**, export the models you need as glTF or
    PSK, import them into the editor. Static meshes come in clean; skeletal meshes usually need
-   their skeleton rebuilt.
+   their skeleton rebuilt. If FModel shows every asset as "unknown" on a UE5 game, it has no
+   mapping file - you have to dump a `.usmap` from the running game first (`docs/09-content.md`).
 2. **Textures.** Export as PNG, import. Set the compression back to what the game used -
    normal maps are not colour textures, and getting that wrong is why everything looks like
    plastic.
