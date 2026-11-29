@@ -72,6 +72,7 @@ Then follow [docs/04-rebuild.md](docs/04-rebuild.md) for the import order and
 | `tools/ueextract.py` | Resolves `Content/Paks`, decides legacy vs IoStore, builds and runs `repak` / `retoc` with the right flags. `plan` never writes, `run` executes. | repak, retoc |
 | `tools/uemanifest.py` | Walks an extracted tree, groups by extension and folder, totals bytes, flags anomalies, emits JSON/CSV. | Python 3.9+, stdlib |
 | `tools/ueproject.py` | Emits a `.uproject` + `Config/` + `Source/` skeleton at a chosen engine version, with VR plugins and modules wired when asked. | Python 3.9+, stdlib |
+| `tools/uescripts.py` | Finds the game's Luau `.luau`/`.lua` files in an unpacked tree, dedupes them by hash into one readable copy per script, and rebuilds the prefab -> script table from `ObjectPrefab`/`LuauScript` assets. | Python 3.9+, stdlib |
 | `tools/uecontent.py` | Stages FModel exports (glTF/PNG/WAV) into `<project>/Content/`, writes an import manifest and a generated editor Python script, and refuses cooked `.uasset` files that would only break the project. | Python 3.9+, stdlib |
 | `scripts/setup_tools.ps1` | Downloads the latest `repak`, `retoc` and `jmap` Windows releases into `tools/bin`. | PowerShell 5.1+ |
 
@@ -94,6 +95,7 @@ All Python tools are stdlib-only, read-only unless told to write, and never touc
 | [07-troubleshooting.md](docs/07-troubleshooting.md) | Symptom -> cause -> fix table |
 | [08-scope.md](docs/08-scope.md) | What may and may not be committed; the legal shape of this work |
 | [09-content.md](docs/09-content.md) | Cooked -> project content: why a `.usmap` is mandatory, FModel export settings, staging and the editor import script |
+| [10-luau.md](docs/10-luau.md) | Games whose gameplay is a Luau script layer: the `ObjectPrefab`/`LuauScript` assets, where the plain-text scripts live, and how to dump and index them |
 
 ---
 
