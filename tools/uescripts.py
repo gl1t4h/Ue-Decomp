@@ -219,6 +219,9 @@ def build_links(prefabs: list[Path], assets_root: Path,
 def write_markdown(out: Path, rows: list[dict], index: list[dict],
                    counts: Counter) -> None:
     linked = [r for r in rows if r["linked_by"]]
+    narrow = [r for r in rows if "content/prefabs/" in r["prefab"].lower()]
+    narrow_status = {s: sum(1 for r in narrow if r["status"] == s)
+                     for s in ("linked", "native-only", "unknown")}
     lines = [
         "# Luau script layer",
         "",
@@ -231,6 +234,8 @@ def write_markdown(out: Path, rows: list[dict], index: list[dict],
         f"Prefabs with no Luau at all (placed, no script component): "
         f"{sum(1 for r in rows if r['status'] == 'native-only')}. "
         f"Never placed in shipped level data: {sum(1 for r in rows if r['status'] == 'unknown')}.",
+        f"Under `Content/Prefabs/` ({len(narrow)} prefabs): {narrow_status['linked']} linked, "
+        f"{narrow_status['native-only']} native-only, {narrow_status['unknown']} never placed.",
         "",
         "## Unique scripts",
         "",
