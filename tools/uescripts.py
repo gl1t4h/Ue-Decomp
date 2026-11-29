@@ -304,7 +304,16 @@ def run(root: Path, out: Path | None, assets: Path | None, apply: bool,
           f"({counts['prefabs_narrow']} under Content/Prefabs/)")
     print(f"leveldata: {counts['level_json']} json file(s), {counts['level_types']} prefab type(s) wired")
     print(f"links   : {counts['by_filename']} by filename, {counts['by_levels']} from level data, "
-          f"{counts['native_only']} native-only, {counts['unknown']} never placed")
+          f"{counts['native_only']} native-only, {counts['unknown']} never placed "
+          f"(all {counts['prefabs']} marker matches)")
+    narrow_rows = [r for r in links if "content/prefabs/" in r["prefab"].lower()]
+    if narrow_rows:
+        # the scope docs/10-luau.md quotes - printed separately so the two never look like a
+        # contradiction when read side by side
+        print(f"narrow  : {len(narrow_rows)} under Content/Prefabs - "
+              f"{sum(1 for r in narrow_rows if r['status'] == 'linked')} linked, "
+              f"{sum(1 for r in narrow_rows if r['status'] == 'native-only')} native-only, "
+              f"{sum(1 for r in narrow_rows if r['status'] == 'unknown')} never placed")
     for h, p in sorted(canonical.items(), key=lambda kv: -kv[1].stat().st_size)[:10]:
         print(f"   {p.stat().st_size:>7,} B  {p.relative_to(root).as_posix()}")
     if not apply:
