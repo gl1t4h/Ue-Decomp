@@ -142,12 +142,70 @@ base classes, save game. Everything cosmetic can stay missing while you verify t
 
 ---
 
+## Dumping the mappings yourself (verified)
+
+Everything above stops at imports-only until you supply a `.usmap`. `jmap` reads reflection data
+out of the running game and writes one. Verified end to end on a UE 5.1 shipping build:
+
+```bash
+# 1. launch the game, find its PID
+powershell -NoProfile -Command "(Get-Process A2-Win64-Shipping).Id"
+
+# 2. dump - the summary line confirms what was read
+jmap_dumper.exe --pid <PID> D:/Work/SomeGame/Game.usmap
+#   UE 5.1 ++SomeGame+main-CL-7600 21520 objects 2429 vtables
+```
+
+The game does not need to reach a menu; the object array exists within seconds of launch. Close
+it afterwards. Then feed the file to the analyser:
+
+```bash
+kismet-analyzer --ue-version VER_UE5_1 -m D:/Work/SomeGame/Game.usmap \
+    gen-cfg legacy/Content/BP_BasicButton.uasset out/
+```
+
+Measured effect on an 11-blueprint set, same files, only `-m` added:
+
+| | before | after |
+|---|---|---|
+| `to-json` | all exports `RawExport` | `ClassExport` + `FunctionExport` + `NormalExport` |
+| `gen-cfg` output | 148-byte empty `.dot`, `No ClassExport` | 870 B - 30 KB CFGs |
+
+And the listing is readable, imports resolved by name:
+
+```
+FunctionExport ExecuteUbergraph_BP_BasicButton
+=== Block @ 615 ===
+    Successors: ExecuteUbergraph_BP_BasicButton:15 (Latent), 673
+
+615: EX_CallMath import /Script/Engine->KismetSystemLibrary->Delay
+624:     EX_Self
+625:     EX_LocalVariable [K2Node_Event_cdLength]
+634:     EX_StructConst import /Script/Engine->LatentActionInfo
+647:         EX_SkipOffsetConst 15
+657:         EX_NameConst ExecuteUbergraph_BP_BasicButton
+```
+
+### The version trap
+
+`jmap` 0.2.0 writes **usmap version 4**. KismetKompiler 0.4.0-alpha bundles an older UAssetAPI
+whose newest supported version is 1, so it fails with `Unknown file version 4`.
+
+Do not patch the version byte down. The layouts genuinely differ, and the failure moves rather
+than disappears: `EndOfStreamException` at v1, `Compressed size must be equal to decompressed
+size` at v0. Use `kismet-analyzer` for mapping-backed work - it reads v4 - and FModel, which
+ships a newer UAssetAPI.
+
+---
+
 ## Where the mechanised routes stop
 
 - No tool reconstructs a node graph from bytecode into a `.uasset` the editor will open as a
   Blueprint with a designer tree. That is not a missing feature; the graph is not in the file.
 - Macros and collapsed graphs are inlined at compile time and cannot be recovered as separate
   graphs. You get the expanded logic.
+- With mappings you get bytecode, not graphs: the CFG/dot dump is an instruction listing you
+  read, not a Blueprint you import.
 - `Construction Script` bytecode survives as a function, but with no editor context for it.
 - Timelines survive as data plus bytecode driving them; the curve assets are separate assets
   and do export (`CurveFloat`/`CurveVector` come back via FModel JSON).

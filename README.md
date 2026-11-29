@@ -22,7 +22,7 @@ git, by policy and by `.gitignore` - see [docs/08-scope.md](docs/08-scope.md).
 | Every cooked asset out of the `.pak` / `.utoc` containers | Editable assets - cooked packages are read-only |
 | Meshes as glTF/PSK, textures as PNG, audio as WAV, data as JSON | Original material graphs, Niagara graphs, anim BPs |
 | Those exports staged into a real project, with an import script | Cooked `.uasset` files opening as editable assets - they never will |
-| Blueprint logic as readable pseudocode (`.kms`) | Blueprints that reopen as node graphs |
+| Blueprint logic as readable pseudocode (`.kms`), and instruction-level CFGs with mappings | Blueprints that reopen as node graphs |
 | A compiling UE project skeleton at the right engine version | C++ classes as they were written (only as reflection dumps) |
 | A file/extension/size inventory to scope the rebuild | A one-click "decompile to project" button |
 
@@ -73,7 +73,7 @@ Then follow [docs/04-rebuild.md](docs/04-rebuild.md) for the import order and
 | `tools/uemanifest.py` | Walks an extracted tree, groups by extension and folder, totals bytes, flags anomalies, emits JSON/CSV. | Python 3.9+, stdlib |
 | `tools/ueproject.py` | Emits a `.uproject` + `Config/` + `Source/` skeleton at a chosen engine version, with VR plugins and modules wired when asked. | Python 3.9+, stdlib |
 | `tools/uecontent.py` | Stages FModel exports (glTF/PNG/WAV) into `<project>/Content/`, writes an import manifest and a generated editor Python script, and refuses cooked `.uasset` files that would only break the project. | Python 3.9+, stdlib |
-| `scripts/setup_tools.ps1` | Downloads the latest `repak` and `retoc` Windows releases into `tools/bin`. | PowerShell 5.1+ |
+| `scripts/setup_tools.ps1` | Downloads the latest `repak`, `retoc` and `jmap` Windows releases into `tools/bin`. | PowerShell 5.1+ |
 
 All Python tools are stdlib-only, read-only unless told to write, and never touch the network.
 
@@ -105,6 +105,7 @@ None of these are bundled here. Install what your target needs.
 |---|---|---|
 | repak | `.pak` extract/repack, all versions | github.com/trumank/repak |
 | retoc | IoStore `.utoc`/`.ucas` <-> legacy `.uasset`, Zen convert | github.com/trumank/retoc |
+| jmap | Dumps the `.usmap` mappings from a running game - required by every UE5 asset tool | github.com/trumank/jmap |
 | FModel | GUI browser + bulk export of cooked assets | fmodel.app |
 | CUE4Parse | The parser behind FModel (C# API) | github.com/FabianFG/CUE4Parse |
 | UAssetGUI / UAssetAPI | Low-level `.uasset` read/write + JSON | github.com/atenfyr |

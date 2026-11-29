@@ -85,6 +85,10 @@ Symptom -> cause -> fix. Sorted by the stage you are actually stuck in.
 | KismetKompiler needs `global.utoc` | IoStore game without loose uassets | `--global "<Paks>/global.utoc"` |
 | Reflection skips a material | Unsupported asset type | Fall back to UAssetAPI or hand-author |
 | `cas` output rejected by UEAssetToolkit | Version outside 4.25-4.27 | Use Reflection for UE5 |
+| `.usmap: Unknown file version 4` | `jmap` writes v4; older UAssetAPI tops out at v1 | Use `kismet-analyzer` (reads v4) or FModel; patching the byte gives `EndOfStreamException` |
+| `.usmap: File signature mismatch` | A `.jmap` or a raw chunk was passed as mappings | Pass the `.usmap` file (magic `C4 30`) |
+| `kismet-analyzer` writes a 148-byte `.dot` | No mappings supplied | Dump with `jmap --pid`, pass `-m file.usmap` |
+| `jmap_dumper` reports 0 objects | Attached before the object array exists | Wait for the game to get past the splash, then attach |
 | `.uproject` will not open | EngineAssociation points at missing build | Set the version string your launcher has |
 | Compile error in generated module | Engine version older than 5.x with 5.x target rules | Regenerate with the right `--ue` |
 

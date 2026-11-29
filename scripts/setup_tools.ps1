@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Fetch the container tools (repak, retoc) into tools/bin.
+    Fetch the container tools (repak, retoc) and the jmap reflection dumper into tools/bin.
 
 .DESCRIPTION
     Resolves the latest GitHub release of each tool, downloads the Windows asset, extracts the
@@ -34,8 +34,10 @@ if (-not $Dest) {
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $repos = @(
-    @{ Name = 'repak'; Repo = 'trumank/repak' },
-    @{ Name = 'retoc'; Repo = 'trumank/retoc' }
+    @{ Name = 'repak'; Repo = 'trumank/repak'; Exe = 'repak.exe' },
+    @{ Name = 'retoc'; Repo = 'trumank/retoc'; Exe = 'retoc.exe' },
+    # jmap dumps the .usmap mappings from a running game - see docs/05-blueprints.md
+    @{ Name = 'jmap';  Repo = 'trumank/jmap';  Exe = 'jmap_dumper.exe' }
 )
 
 function Get-ReleaseAsset {
@@ -61,7 +63,7 @@ $staging = Join-Path ([IO.Path]::GetTempPath()) ("ue-decomp-" + [guid]::NewGuid(
 
 try {
     foreach ($tool in $repos) {
-        $exe = Join-Path $Dest ($tool.Name + '.exe')
+        $exe = Join-Path $Dest $tool.Exe
         if ((Test-Path $exe) -and (-not $Force)) {
             Write-Host ("{0,-6} present, skipping (-Force to refresh)" -f $tool.Name)
             continue
@@ -77,14 +79,14 @@ try {
 
         if ($asset.Name -match '\.zip$') {
             Expand-Archive -Path $download -DestinationPath $work -Force
-            $found = Get-ChildItem -Path $work -Recurse -Filter ($tool.Name + '.exe') |
+            $found = Get-ChildItem -Path $work -Recurse -Filter $tool.Exe |
                      Select-Object -First 1
         }
         else {
             $found = Get-Item $download
         }
 
-        if (-not $found) { throw "downloaded $($asset.Name) but found no $($tool.Name).exe inside" }
+        if (-not $found) { throw "downloaded $($asset.Name) but found no $($tool.Exe) inside" }
         Copy-Item -Path $found.FullName -Destination $exe -Force
         Write-Host ("         -> {0}" -f $exe)
     }
@@ -92,7 +94,7 @@ try {
     Write-Host ''
     Write-Host 'Versions:'
     foreach ($tool in $repos) {
-        $exe = Join-Path $Dest ($tool.Name + '.exe')
+        $exe = Join-Path $Dest $tool.Exe
         if (Test-Path $exe) {
             $version = & $exe --version 2>&1 | Select-Object -First 1
             Write-Host ("  {0,-6} {1}" -f $tool.Name, $version)

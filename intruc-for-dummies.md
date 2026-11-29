@@ -245,13 +245,46 @@ Shipped blueprints are not node graphs. They are compiled bytecode, the same ide
 `.exe`. You can still read them:
 
 1. Get **KismetKompiler** from `github.com/tge-was-taken/KismetKompiler`.
-2. Point it at the blueprint files in your unpacked folder.
+2. Point it at the blueprint files in your unpacked folder. If they are UE5 assets, it needs the
+   map file from Step 8 as well.
 3. It writes `.kms` text files: readable pseudocode showing what each blueprint does, which
    variables it has, and what it calls.
 
 Then **rewrite that logic by hand** as a Blueprint or as C++ in your project. The `.kms` file
 is a reference to read, not a file you drop into the editor. No tool anywhere converts bytecode
 back into draggable node graphs, so budget real time here.
+
+---
+
+## Step 8 - Dump the map file (UE5 games only)
+
+Skip this for UE4 games. For a UE5 game, this one file is the difference between tools saying
+"unknown" and tools showing you real data. It is not a key and it is not decryption - it is the
+game's own list of what its data means, read out of the game while it runs.
+
+1. Start the game. You do not have to reach a menu; a few seconds is enough.
+2. Find its process ID: `powershell -NoProfile -Command "(Get-Process A2-Win64-Shipping).Id"`
+3. Dump it:
+
+```bash
+jmap_dumper.exe --pid 12345 D:/Work/SomeGame/Game.usmap
+#   UE 5.1 ++SomeGame+main-CL-7600 21520 objects 2429 vtables
+```
+
+4. Close the game. Keep the `.usmap` next to your work folder.
+
+What it changes, measured: without it, every blueprint tool prints an empty 148-byte result and
+the word `No ClassExport`. With `-m Game.usmap` the same files produce 1-30 KB of real listing:
+
+```
+615: EX_CallMath import /Script/Engine->KismetSystemLibrary->Delay
+624:     EX_Self
+625:     EX_LocalVariable [K2Node_Event_cdLength]
+```
+
+One catch: some older tools only read up to usmap version 1 and will say `Unknown file version
+4`. Do not edit the file to fool them - the layouts differ. Use `kismet-analyzer` or FModel,
+which read the current format. Details in `docs/05-blueprints.md`.
 
 ---
 
