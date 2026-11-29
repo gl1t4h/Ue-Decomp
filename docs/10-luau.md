@@ -113,18 +113,42 @@ It produces:
 | `luau-links.json` | per prefab: stub functions, matched script, how it was matched, `hint_script` + `hint_coverage` |
 | `LUAU.md` | the same as readable tables |
 
-Counts it prints are marker/path based and will not match a hand count exactly. On the title
-measured above it reports 182 files / 41 unique (because it indexes `.lua` type declarations too)
-and 149 prefab packages (any package whose name map mentions the markers, including assets that
-merely reference a prefab). The narrower hand count - 162 `.luau` files, 93 assets under
-`Content/Prefabs/` - is the one to use when quoting inventory.
+It prints both prefab counts, so the output can be quoted directly against this page: `149
+package(s) ... (93 under Content/Prefabs/)`. The script count still includes `.lua` type
+declarations (182 files / 41 unique on this title) while the `.luau`-only hand count is 162 / 39;
+the tool prints what it indexed rather than silently filtering it out.
+
+Level data is found automatically by looking for a `LevelDefinitions/` folder under the tree.
+Point it somewhere explicit when the definitions live outside the unpacked folders:
+
+```bash
+python tools/uescripts.py run D:/Work/SomeGame/loose --out D:/Work/SomeGame/luau \
+    --leveldefs D:/Work/SomeGame/loose/A2/Content/LevelDefinitions
+```
 
 ---
 
-## The prefab -> script link, and why it is deliberately narrow
+## The prefab -> script link, in precedence order
 
-Filename matching is the only link the tool asserts: `BallSpawner.uasset` ->
-`ballSpawner.luau`. Everything else is reported as not established.
+The tool asserts two kinds of link, in this order:
+
+1. **Level definitions** - the authoritative wiring. A level definition stores each placed object
+   as `{type: ObjectPrefab, value: {prefabType, components}}`, and each component names the script
+   that object runs:
+
+   ```json
+   "components": {
+     "goal.luau": { "script": "goal.luau", "props": { "Team": { "key": "team", "_value": 1 } } }
+   }
+   ```
+
+   That gives prefab type -> script directly, including the `props` the level overrides. Names are
+   normalised, so `PrimitiveCubePurple` and `Primitive_Cube_Purple` match.
+2. **Filename** - `BallSpawner.uasset` -> `ballSpawner.luau`, when the level data has nothing.
+
+Some prefabs are generic carriers rather than one-script objects: `Cube` appears 61 times running
+four different scripts. Those are reported as `level definitions (multi-script prefab)` with the
+full script list, never collapsed to one guess.
 
 The tempting alternative is scoring a prefab's stub names against a script's `Invoke_*`
 declarations. Do not trust it. In the measured title there is a shared `gamemode.luau` holding
@@ -135,9 +159,18 @@ as `Trap_Fan` and `ForceFieldC`. A direct check settled it: `Invoke_OnPressEvent
 The tool therefore records that number as `hint_coverage` and never as a link. Treat it as "look
 here first", nothing more.
 
-Measured result: **8 of 93** prefabs under `Content/Prefabs/` linked by filename (8 of the 149
-tree-wide marker matches), 85 left unknown. That is the honest number. The rest are wired from
-C++ or from level data, and the stub names alone cannot decide it.
+Measured result for the 93 prefabs under `Content/Prefabs/`:
+
+| Outcome | Count | Meaning |
+|---|---|---|
+| linked by filename | 8 | script named like the prefab |
+| linked by level data | 9 | placed with an explicit script component |
+| **native-only** | 41 | placed 12-46 times each with **no script component** - behaviour is native, there is no Luau to find |
+| unknown | 35 | never placed in the 33 shipped level files, so nothing records their wiring |
+
+So 17 links recovered, and the previous "85 unknown" collapses into 41 that provably have no
+script and 35 that the shipped data simply does not place. `native-only` is a real answer, not a
+gap - `SmallBoostPickup` is placed 46 times with no script attached.
 
 ---
 

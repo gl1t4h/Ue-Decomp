@@ -97,8 +97,72 @@ def read_stub(asset: Path) -> list[str]:
     return out
 
 
+def normalise(name: str) -> str:
+    """`PrimitiveCubePurple` and `Primitive_Cube_Purple` are the same prefab."""
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def find_leveldefs(root: Path, explicit: Path | None) -> list[Path]:
+    if explicit:
+        return sorted(explicit.rglob("*.json")) if explicit.is_dir() else []
+    out: list[Path] = []
+    for d in root.rglob("*"):
+        if d.is_dir() and d.name.lower() == "leveldefinitions":
+            out.extend(sorted(d.rglob("*.json")))
+    return out
+
+
+def level_object_map(jsons: list[Path]) -> dict[str, dict]:
+    """prefabType -> scripts and placement count, read from placed ObjectPrefab instances.
+
+    A level definition stores each placed object as {type: ObjectPrefab, value: {...}} with a
+    `prefabType` tag and a `components` map whose entries name the script the object runs. That
+    is the authoritative wiring - better evidence than either filename or stub-name overlap.
+    A generic prefab (e.g. `Cube`) is used as a carrier for several scripts, so the value here
+    can be a set.
+    """
+    merged: dict[str, dict] = {}
+    for f in jsons:
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        stack = [data]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, dict):
+                value = node.get("value")
+                if node.get("type") == "ObjectPrefab" and isinstance(value, dict):
+                    tag = value.get("prefabType")
+                    comps = value.get("components") or {}
+                    if isinstance(tag, str) and isinstance(comps, dict):
+                        scripts = {
+                            c["script"] for c in comps.values()
+                            if isinstance(c, dict) and isinstance(c.get("script"), str)
+                        }
+                        entry = merged.setdefault(
+                            normalise(tag),
+                            {"prefab_type": tag, "scripts": set(), "levels": set(),
+                             "placements": 0})
+                        entry["placements"] += 1
+                        if scripts:
+                            entry["scripts"].update(scripts)
+                            entry["levels"].add(f.stem)
+                stack.extend(node.values())
+            elif isinstance(node, list):
+                stack.extend(node)
+    return {
+        key: {"prefab_type": v["prefab_type"],
+              "scripts": sorted(v["scripts"]),
+              "levels": sorted(v["levels"]),
+              "placements": v["placements"]}
+        for key, v in merged.items()
+    }
+
+
 def build_links(prefabs: list[Path], assets_root: Path,
-                scripts: dict[str, Path]) -> list[dict]:
+                scripts: dict[str, Path],
+                level_map: dict[str, dict] | None = None) -> list[dict]:
     # key everything by lower-case stem: that is what both the filename match and the
     # hint score compare against, and mixing hash keys in here silently breaks the lookup
     stems = {p.stem.lower(): p.stem for p in scripts.values()}
@@ -113,11 +177,25 @@ def build_links(prefabs: list[Path], assets_root: Path,
             "stub_functions": stubs,
             "script": None,
             "linked_by": "",
+            "level_scripts": [],
+            "level_prefab_type": None,
+            "level_placements": 0,
             "hint_script": None,
             "hint_coverage": 0.0,
         }
+        from_levels = (level_map or {}).get(normalise(asset.stem))
+        if from_levels:
+            row["level_scripts"] = from_levels["scripts"]
+            row["level_prefab_type"] = from_levels["prefab_type"]
+            row["level_placements"] = from_levels["placements"]
         if stem in stems:
             row["script"], row["linked_by"] = stems[stem], "filename"
+        elif from_levels and len(from_levels["scripts"]) == 1:
+            row["script"] = Path(from_levels["scripts"][0]).stem
+            row["linked_by"] = "level definitions"
+        elif from_levels and from_levels["scripts"]:
+            # generic carrier prefab (e.g. Cube) that runs a different script per instance
+            row["linked_by"] = "level definitions (multi-script prefab)"
         elif stubs:
             best, coverage = None, 0.0
             for key, text in texts.items():
@@ -129,19 +207,30 @@ def build_links(prefabs: list[Path], assets_root: Path,
                 # recorded as a hint only - a shared definition block inflates this
                 row["hint_coverage"] = round(coverage, 2)
                 row["hint_script"] = stems[best]
+        # A prefab placed in level data with no script component is not "unknown": it has no
+        # Luau at all and its behaviour is native. Only never-placed ones stay unknown.
+        row["status"] = ("linked" if row["linked_by"]
+                         else "native-only" if row["level_placements"]
+                         else "unknown")
         rows.append(row)
     return rows
 
 
 def write_markdown(out: Path, rows: list[dict], index: list[dict],
                    counts: Counter) -> None:
-    linked = [r for r in rows if r["linked_by"] == "filename"]
+    linked = [r for r in rows if r["linked_by"]]
     lines = [
         "# Luau script layer",
         "",
         f"Scripts found: {counts['files']} files, {counts['unique']} unique contents.",
-        f"Prefab packages found: {counts['prefabs']}.",
-        f"Prefabs linked by filename: {len(linked)} of {len(rows)}.",
+        f"Prefab packages found: {counts['prefabs']} marker matches, "
+        f"{counts['prefabs_narrow']} of them under `Content/Prefabs/`.",
+        f"Prefabs linked: {len(linked)} of {len(rows)} "
+        f"(filename {sum(1 for r in rows if r['linked_by'] == 'filename')}, "
+        f"level data {sum(1 for r in rows if r['linked_by'].startswith('level'))}).",
+        f"Prefabs with no Luau at all (placed, no script component): "
+        f"{sum(1 for r in rows if r['status'] == 'native-only')}. "
+        f"Never placed in shipped level data: {sum(1 for r in rows if r['status'] == 'unknown')}.",
         "",
         "## Unique scripts",
         "",
@@ -154,14 +243,18 @@ def write_markdown(out: Path, rows: list[dict], index: list[dict],
             dupes += f", +{len(item['also_at']) - 3}"
         lines.append(f"| {item['bytes']:,} | `{item['script']}` | {dupes} |")
     lines += ["", "## Prefab -> script", "",
-              "Only filename matches are asserted here.", "",
-              "| Prefab | Script | Linked by | Hint |", "|---|---|---|---|"]
+              "Filename matches and level-definition wiring are asserted. The hint column is not.", "",
+              "| Prefab | Script | Linked by | Level scripts | Placed | Hint |",
+              "|---|---|---|---|---|---|"]
     for r in sorted(rows, key=lambda r: r["prefab"]):
         hint = (f"{r['hint_coverage']:.2f} {r['hint_script']}.luau"
                 if r["hint_coverage"] else "")
-        lines.append(f"| `{r['prefab']}` | "
-                     + (f"`{r['script']}`" if r["script"] else "not established")
-                     + f" | {r['linked_by'] or '-'} | {hint} |")
+        level = ", ".join(f"`{s}`" for s in r["level_scripts"]) or ""
+        shown = (f"`{r['script']}`" if r["script"]
+                 else {"native-only": "no Luau (native)",
+                       "unknown": "never placed"}.get(r["status"], "-"))
+        lines.append(f"| `{r['prefab']}` | {shown} | {r['linked_by'] or '-'} | {level} "
+                     f"| {r['level_placements'] or ''} | {hint} |")
     lines += ["", "## Reading the hint column", "",
               "A high hint with no filename match means the prefab's stub names overlap a script's",
               "`Invoke_*` declarations. Shared definition blocks make this noisy, so it is never",
@@ -169,7 +262,8 @@ def write_markdown(out: Path, rows: list[dict], index: list[dict],
     (out / "LUAU.md").write_text("\n".join(lines), encoding="utf-8", newline="\n")
 
 
-def run(root: Path, out: Path | None, assets: Path | None, apply: bool) -> int:
+def run(root: Path, out: Path | None, assets: Path | None, apply: bool,
+        leveldefs: Path | None = None) -> int:
     if not root.is_dir():
         raise SystemExit(f"not a directory: {root}")
     assets_root = assets or root
@@ -178,22 +272,39 @@ def run(root: Path, out: Path | None, assets: Path | None, apply: bool) -> int:
     by_hash = dedupe(scripts)
     canonical = {h: resolve_canonical(paths, root) for h, paths in by_hash.items()}
     prefabs = find_prefabs(assets_root)
-    links = build_links(prefabs, assets_root, {h: p for h, p in canonical.items()})
+    level_jsons = find_leveldefs(root, leveldefs)
+    level_map = level_object_map(level_jsons)
+    links = build_links(prefabs, assets_root, {h: p for h, p in canonical.items()},
+                        level_map)
 
+    # Two counts on purpose: the marker scan sees any package that mentions ObjectPrefab or
+    # LuauScript (including assets that merely reference a prefab), while the narrow one is
+    # what the docs quote - the prefabs that actually live under Content/Prefabs/.
+    narrow = [p for p in prefabs
+              if "content/prefabs/" in p.relative_to(assets_root).as_posix().lower()]
     counts = Counter(
         files=len(scripts),
         unique=len(by_hash),
         prefabs=len(prefabs),
-        linked=sum(1 for r in links if r["linked_by"] == "filename"),
+        prefabs_narrow=len(narrow),
+        linked=sum(1 for r in links if r["linked_by"]),
+        by_filename=sum(1 for r in links if r["linked_by"] == "filename"),
+        by_levels=sum(1 for r in links if r["linked_by"].startswith("level")),
+        level_types=len(level_map),
+        level_json=len(level_jsons),
+        native_only=sum(1 for r in links if r["status"] == "native-only"),
+        unknown=sum(1 for r in links if r["status"] == "unknown"),
     )
 
     print(f"root    : {root}")
     print(f"assets  : {assets_root}")
     print(f"scripts : {counts['files']} file(s), {counts['unique']} unique, "
           f"{sum(p.stat().st_size for p in scripts):,} bytes")
-    print(f"prefabs : {counts['prefabs']} package(s) with ObjectPrefab/LuauScript markers")
-    print(f"links   : {counts['linked']} by filename, "
-          f"{counts['prefabs'] - counts['linked']} not established")
+    print(f"prefabs : {counts['prefabs']} package(s) with ObjectPrefab/LuauScript markers "
+          f"({counts['prefabs_narrow']} under Content/Prefabs/)")
+    print(f"leveldata: {counts['level_json']} json file(s), {counts['level_types']} prefab type(s) wired")
+    print(f"links   : {counts['by_filename']} by filename, {counts['by_levels']} from level data, "
+          f"{counts['native_only']} native-only, {counts['unknown']} never placed")
     for h, p in sorted(canonical.items(), key=lambda kv: -kv[1].stat().st_size)[:10]:
         print(f"   {p.stat().st_size:>7,} B  {p.relative_to(root).as_posix()}")
     if not apply:
@@ -236,12 +347,15 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("root", help="unpacked game tree (or legacy asset tree)")
         p.add_argument("--out", help="output directory (required for `run`)")
         p.add_argument("--assets", help="separate asset tree holding the .uasset prefabs")
+        p.add_argument("--leveldefs",
+                       help="level definition folder (default: look for LevelDefinitions/ under root)")
     args = ap.parse_args(argv)
     return run(
         Path(args.root).expanduser().resolve(),
         Path(args.out).expanduser().resolve() if args.out else None,
         Path(args.assets).expanduser().resolve() if args.assets else None,
         apply=args.mode == "run",
+        leveldefs=Path(args.leveldefs).expanduser().resolve() if args.leveldefs else None,
     )
 
 
